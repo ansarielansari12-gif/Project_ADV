@@ -1,0 +1,60 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+\newcommand{\mysec}[1]{\vspace{3pt}{\large\bfseries #1}\par\vspace{1pt}}
+
+\begin{document}
+
+{\Large\bfseries T2 Proposal: Tamper-evident write-ahead log}\\[2pt]
+Advanced Data Management, Cycle Ing\'enieur S3 \quad|\quad J2, 30 November 2026
+
+\smallskip
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Member} & \textbf{Role} & \textbf{Owns}\\
+\midrule
+Zineb Elansari & Builder & mini WAL, tests, Docker\\
+Fatima Ezzahra Safar & Attacker & threat model, attacks, measurements\\
+Youssef Ait Aadi & Defender \& writer & anchor, its cost, paper\\
+\bottomrule
+\end{tabular}
+
+\mysec{Question}
+Can an insider delete, reorder or truncate records of a write-ahead log without being detected?
+
+\mysec{Seed papers}
+\textbf{Schneier \& Kelsey} (ACM TISSEC, 1999): each log entry is linked to the previous one by a hash, and entries are protected by keys that are replaced by a one-way function after every use, so an attacker who breaks in later cannot silently change older entries. A trusted verifier holds the initial secret.
+\textbf{Crosby \& Wallach} (USENIX Security, 2009): replaces the plain chain by a tree of hashes, so an auditor can check one entry, or that a newer log extends an older one, without reading the whole log.
+
+\mysec{Threat model}
+\begin{itemize}
+\item \textbf{Attacker:} an insider (e.g.\ a DBA) who can read and write the log file on disk.
+\item \textbf{Cannot:} write the trusted anchor store (remote or write-once) or read the anchor key.
+\item \textbf{Wants:} delete, reorder or change records (e.g.\ erase one transfer) or cut the end of the log, without detection.
+\item \textbf{Two levels:} \emph{naive} (edits only) and \emph{adaptive} (also renumbers LSNs, recomputes CRC and the whole hash chain).
+\end{itemize}
+
+\mysec{Hypothesis}
+A CRC log and a hash chain detect only naive edits, because an adaptive insider can recompute both without any secret. A chain plus an HMAC anchor every $K$ records detects adaptive edits up to the last anchor, but misses the last $K-1$ records: the probability to detect the truncation of $t$ records is $\min(t,K)/K$. The hypothesis is wrong if the chain alone detects adaptive rewrites, or if the measured truncation detection departs clearly from this formula.
+
+\mysec{Measurement plan}
+\begin{enumerate}
+\item \textbf{Detection matrix:} delete, reorder, modify (naive, adaptive) and truncate, on plain, chain and chain+anchor logs of about 1,000 records; 100 trials per cell, random positions.
+\item \textbf{Truncation vs.\ anchor interval:} $K\in\{1,10,50,100\}$, $t\in\{1,\dots,100\}$; compare with $\min(t,K)/K$.
+\item \textbf{Cost:} appends per second for plain, chain, anchor $K{=}100$ and $K{=}1$, with fsync every record and every 100 records; median of 5 runs; bytes per record.
+\end{enumerate}
+Each prediction is committed in git before its experiment runs (\texttt{predictions/PREDICTIONS.md}).
+
+\mysec{Prototype status}
+Already runs: mini WAL with redo on restart, hash chain, HMAC anchor, four insider attacks, 8 unit tests, a 2-minute demo (\texttt{python -m walog.demo}) and the three experiments. First run: naive attacks detected 100\,\% by all modes; adaptive attacks detected 0\,\% by plain and chain, 98--100\,\% with the anchor ($K{=}50$). Repository: \texttt{t2-tamper-evident-wal} (README reproduces the main figure).
+
+\end{document}
