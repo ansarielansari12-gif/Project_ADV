@@ -1,22 +1,99 @@
-mode,attack,attacker,trials,detected,rate
-plain,delete,naive,100,100,1.0
-plain,reorder,naive,100,100,1.0
-plain,modify,naive,100,100,1.0
-plain,delete,adaptive,100,0,0.0
-plain,reorder,adaptive,100,0,0.0
-plain,modify,adaptive,100,0,0.0
-plain,truncate,naive,100,0,0.0
-chain,delete,naive,100,100,1.0
-chain,reorder,naive,100,100,1.0
-chain,modify,naive,100,100,1.0
-chain,delete,adaptive,100,0,0.0
-chain,reorder,adaptive,100,0,0.0
-chain,modify,adaptive,100,0,0.0
-chain,truncate,naive,100,0,0.0
-chain+anchor,delete,naive,100,100,1.0
-chain+anchor,reorder,naive,100,100,1.0
-chain+anchor,modify,naive,100,100,1.0
-chain+anchor,delete,adaptive,100,99,0.99
-chain+anchor,reorder,adaptive,100,100,1.0
-chain+anchor,modify,adaptive,100,98,0.98
-chain+anchor,truncate,naive,100,24,0.24
+mode,attack,attacker,trials,detected,rate,ci_lo,ci_hi
+plain,delete,naive,100,100,1.0,0.963,1.0
+plain,reorder,naive,100,100,1.0,0.963,1.0
+plain,modify,naive,100,100,1.0,0.963,1.0
+plain,delete,adaptive,100,0,0.0,0.0,0.037
+plain,reorder,adaptive,100,0,0.0,0.0,0.037
+plain,modify,adaptive,100,0,0.0,0.0,0.037
+plain,rewrite_all,adaptive,100,0,0.0,0.0,0.037
+plain,truncate,adaptive,100,0,0.0,0.0,0.037
+plain,erase_last_tx,adaptive,100,0,0.0,0.0,0.037
+plain,compromise_modify,adaptive,100,0,0.0,0.0,0.037
+plain,insert_tx,adaptive,100,0,0.0,0.0,0.037
+plain,delete_commit,adaptive,100,0,0.0,0.0,0.037
+plain,append_tx,adaptive,100,0,0.0,0.0,0.037
+plain,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+chain,delete,naive,100,100,1.0,0.963,1.0
+chain,reorder,naive,100,100,1.0,0.963,1.0
+chain,modify,naive,100,100,1.0,0.963,1.0
+chain,delete,adaptive,100,0,0.0,0.0,0.037
+chain,reorder,adaptive,100,0,0.0,0.0,0.037
+chain,modify,adaptive,100,0,0.0,0.0,0.037
+chain,rewrite_all,adaptive,100,0,0.0,0.0,0.037
+chain,truncate,adaptive,100,0,0.0,0.0,0.037
+chain,erase_last_tx,adaptive,100,0,0.0,0.0,0.037
+chain,compromise_modify,adaptive,100,0,0.0,0.0,0.037
+chain,insert_tx,adaptive,100,0,0.0,0.0,0.037
+chain,delete_commit,adaptive,100,0,0.0,0.0,0.037
+chain,append_tx,adaptive,100,0,0.0,0.0,0.037
+chain,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+mac,delete,naive,100,100,1.0,0.963,1.0
+mac,reorder,naive,100,100,1.0,0.963,1.0
+mac,modify,naive,100,100,1.0,0.963,1.0
+mac,delete,adaptive,100,100,1.0,0.963,1.0
+mac,reorder,adaptive,100,100,1.0,0.963,1.0
+mac,modify,adaptive,100,100,1.0,0.963,1.0
+mac,rewrite_all,adaptive,100,100,1.0,0.963,1.0
+mac,truncate,adaptive,100,0,0.0,0.0,0.037
+mac,erase_last_tx,adaptive,100,0,0.0,0.0,0.037
+mac,compromise_modify,adaptive,100,0,0.0,0.0,0.037
+mac,insert_tx,adaptive,100,100,1.0,0.963,1.0
+mac,delete_commit,adaptive,100,100,1.0,0.963,1.0
+mac,append_tx,adaptive,100,100,1.0,0.963,1.0
+mac,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+fs,delete,naive,100,100,1.0,0.963,1.0
+fs,reorder,naive,100,100,1.0,0.963,1.0
+fs,modify,naive,100,100,1.0,0.963,1.0
+fs,delete,adaptive,100,100,1.0,0.963,1.0
+fs,reorder,adaptive,100,100,1.0,0.963,1.0
+fs,modify,adaptive,100,100,1.0,0.963,1.0
+fs,rewrite_all,adaptive,100,100,1.0,0.963,1.0
+fs,truncate,adaptive,100,0,0.0,0.0,0.037
+fs,erase_last_tx,adaptive,100,0,0.0,0.0,0.037
+fs,compromise_modify,adaptive,100,100,1.0,0.963,1.0
+fs,insert_tx,adaptive,100,100,1.0,0.963,1.0
+fs,delete_commit,adaptive,100,100,1.0,0.963,1.0
+fs,append_tx,adaptive,100,100,1.0,0.963,1.0
+fs,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+chain+anchor,delete,naive,100,100,1.0,0.963,1.0
+chain+anchor,reorder,naive,100,100,1.0,0.963,1.0
+chain+anchor,modify,naive,100,100,1.0,0.963,1.0
+chain+anchor,delete,adaptive,100,98,0.98,0.93,0.994
+chain+anchor,reorder,adaptive,100,99,0.99,0.946,0.998
+chain+anchor,modify,adaptive,100,98,0.98,0.93,0.994
+chain+anchor,rewrite_all,adaptive,100,100,1.0,0.963,1.0
+chain+anchor,truncate,adaptive,100,22,0.22,0.15,0.311
+chain+anchor,erase_last_tx,adaptive,100,7,0.07,0.034,0.137
+chain+anchor,compromise_modify,adaptive,100,99,0.99,0.946,0.998
+chain+anchor,insert_tx,adaptive,100,96,0.96,0.902,0.984
+chain+anchor,delete_commit,adaptive,100,99,0.99,0.946,0.998
+chain+anchor,append_tx,adaptive,100,0,0.0,0.0,0.037
+chain+anchor,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+fs+anchor,delete,naive,100,100,1.0,0.963,1.0
+fs+anchor,reorder,naive,100,100,1.0,0.963,1.0
+fs+anchor,modify,naive,100,100,1.0,0.963,1.0
+fs+anchor,delete,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,reorder,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,modify,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,rewrite_all,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,truncate,adaptive,100,22,0.22,0.15,0.311
+fs+anchor,erase_last_tx,adaptive,100,7,0.07,0.034,0.137
+fs+anchor,compromise_modify,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,insert_tx,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,delete_commit,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,append_tx,adaptive,100,100,1.0,0.963,1.0
+fs+anchor,append_tx_key,adaptive,100,0,0.0,0.0,0.037
+fs+anchor on commit,delete,naive,100,100,1.0,0.963,1.0
+fs+anchor on commit,reorder,naive,100,100,1.0,0.963,1.0
+fs+anchor on commit,modify,naive,100,100,1.0,0.963,1.0
+fs+anchor on commit,delete,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,reorder,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,modify,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,rewrite_all,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,truncate,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,erase_last_tx,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,compromise_modify,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,insert_tx,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,delete_commit,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,append_tx,adaptive,100,100,1.0,0.963,1.0
+fs+anchor on commit,append_tx_key,adaptive,100,0,0.0,0.0,0.037

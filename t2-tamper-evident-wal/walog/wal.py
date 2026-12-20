@@ -1,18 +1,22 @@
 """Mini write-ahead log (WAL) with optional tamper evidence.
 
-Record format (one JSON object per line, append-only file):
-    plain mode : lsn, txid, op, key, val, crc
-    chain mode : lsn, txid, op, key, val, prev, hash
+Record = one JSON object per line in an append-only file.
 
-    hash_i = SHA256( hash_{i-1} || canonical(lsn, txid, op, key, val) )   (hash chain)
+    mode "plain" : lsn, txid, op, key, val, crc
+    mode "chain" : ..., prev, hash          hash_i = SHA256(hash_{i-1} || canonical(record i))
+    mode "mac"   : chain + mac              mac_i  = HMAC(K, hash_i)               (one static key)
+    mode "fs"    : chain + mac              mac_i  = HMAC(A_i, hash_i), A_{i+1} = SHA256(A_i)
+                   (forward-secure MAC, idea of Schneier & Kelsey 1999: the key is replaced by a
+                   one-way function after each use, so a later key theft cannot forge older entries)
 
-Trusted anchor (optional): every K records, the logger writes
+Trusted anchor (optional, chain-based modes only): the logger writes
     (count, head_hash, HMAC(anchor_key, count:head_hash))
-to a SEPARATE store that the insider cannot write to (think: WORM storage, remote
-syslog, another machine). Without the anchor, a hash chain alone cannot detect
-truncation of the tail or a complete rewrite of the chain.
+to a SEPARATE store that the insider cannot write to (WORM disk, remote syslog, other machine).
+An anchor is written every K records (`anchor_every`) and/or after every commit record
+(`anchor_on_commit`). Without an anchor, a chain cannot see truncation of the tail nor a
+complete rewrite of the chain.
 
-Redo on restart: replay the log, apply only the records of committed transactions.
+Redo on restart: replay the log and apply only the records of committed transactions.
 """
 import hashlib
 import hmac
@@ -21,10 +25,12 @@ import os
 import zlib
 
 GENESIS = "0" * 64
+MODES = ("plain", "chain", "mac", "fs")
+CHAIN_MODES = ("chain", "mac", "fs")
 
 
 def canon(r):
-    """Canonical bytes of the fields covered by crc / hash."""
+    """Canonical bytes of the fields covered by the crc / hash."""
     return json.dumps([r["lsn"], r["txid"], r["op"], r["key"], r["val"]],
                       separators=(",", ":")).encode()
 
@@ -35,6 +41,24 @@ def crc(r):
 
 def chain_hash(prev, r):
     return hashlib.sha256(prev.encode() + canon(r)).hexdigest()
+
+
+def record_mac(key, r):
+    """MAC of a record: HMAC of its chain hash."""
+    return hmac.new(key, r["hash"].encode(), hashlib.sha256).hexdigest()
+
+
+def evolve(key):
+    """One-way key evolution of the forward-secure MAC: A_{i+1} = SHA256(A_i)."""
+    return hashlib.sha256(key).digest()
+
+
+def key_after(key0, n):
+    """Key held by the logger after n records in fs mode (A_n)."""
+    k = key0
+    for _ in range(n):
+        k = evolve(k)
+    return k
 
 
 def anchor_mac(key, count, head):
@@ -68,27 +92,37 @@ def write_records(path, recs):
 class WAL:
     """Append-only log.
 
-    mode          : "plain" (CRC only) or "chain" (hash chain)
-    anchor_path   : file of the trusted anchor store (None = no anchor)
-    anchor_key    : secret key (bytes) held outside the reach of the insider
-    anchor_every  : write an anchor every K records
-    fsync_every   : fsync the log every N records (0 = never, only flush at close)
+    mode             : "plain", "chain", "mac" or "fs" (see module doc)
+    mac_key          : bytes; first key of the "mac" / "fs" modes (needed for those modes)
+    anchor_path      : file of the trusted anchor store (None = no anchor)
+    anchor_key       : secret key (bytes) held outside the reach of the insider
+    anchor_every     : write an anchor every K records
+    anchor_on_commit : write an anchor after every commit record
+    fsync_every      : fsync the log every N records (0 = never)
+    fsync_on_commit  : fsync the log at every commit record (what a real WAL does)
+    The anchor file is fsynced at every anchor write whenever one of the two fsync options is on.
     """
 
     def __init__(self, path, mode="chain", anchor_path=None, anchor_key=None,
-                 anchor_every=None, fsync_every=0):
-        assert mode in ("plain", "chain")
+                 anchor_every=None, fsync_every=0, anchor_on_commit=False,
+                 fsync_on_commit=False, mac_key=None):
+        assert mode in MODES
+        if mode in ("mac", "fs"):
+            assert mac_key, "mode mac/fs needs mac_key"
         if anchor_path:
-            assert mode == "chain" and anchor_key and anchor_every
+            assert mode in CHAIN_MODES and anchor_key and (anchor_every or anchor_on_commit)
         self.path, self.mode = path, mode
         self.anchor_path, self.anchor_key = anchor_path, anchor_key
-        self.anchor_every, self.fsync_every = anchor_every, fsync_every
-        self.count, self.prev = 0, GENESIS
-        if os.path.exists(path):  # restart: continue the chain
+        self.anchor_every, self.anchor_on_commit = anchor_every, anchor_on_commit
+        self.fsync_every, self.fsync_on_commit = fsync_every, fsync_on_commit
+        self.count, self.prev, self.key = 0, GENESIS, mac_key
+        if os.path.exists(path):  # restart: continue chain and key
             recs, _ = load(path)
             self.count = len(recs)
-            if recs and mode == "chain":
+            if recs and mode in CHAIN_MODES:
                 self.prev = recs[-1]["hash"]
+            if mode == "fs":  # prototype: re-derive A_n from A_0 (a real logger keeps only A_n)
+                self.key = key_after(mac_key, self.count)
         self.f = open(path, "ab")
         self.af = open(anchor_path, "ab") if anchor_path else None
 
@@ -102,15 +136,21 @@ class WAL:
             r["prev"] = self.prev
             r["hash"] = chain_hash(self.prev, r)
             self.prev = r["hash"]
+            if self.mode in ("mac", "fs"):
+                r["mac"] = record_mac(self.key, r)
+                if self.mode == "fs":
+                    self.key = evolve(self.key)   # the old key is gone
         self.f.write((json.dumps(r, separators=(",", ":")) + "\n").encode())
-        durable = self.fsync_every and self.count % self.fsync_every == 0
-        if durable:
+        is_commit = op == "commit"
+        if (self.fsync_every and self.count % self.fsync_every == 0) or \
+                (self.fsync_on_commit and is_commit):
             self._sync(self.f)
-        if self.af and self.count % self.anchor_every == 0:
+        if self.af and ((self.anchor_every and self.count % self.anchor_every == 0) or
+                        (self.anchor_on_commit and is_commit)):
             line = {"count": self.count, "head": self.prev,
                     "mac": anchor_mac(self.anchor_key, self.count, self.prev)}
             self.af.write((json.dumps(line, separators=(",", ":")) + "\n").encode())
-            if self.fsync_every:
+            if self.fsync_every or self.fsync_on_commit:
                 self._sync(self.af)
         return r
 
@@ -125,10 +165,16 @@ class WAL:
             self.af.close()
 
 
-def verify(path, mode, anchor_path=None, anchor_key=None):
+def verify(path, mode, anchor_path=None, anchor_key=None, mac_key=None):
     """Return the list of problems found (empty list = log looks intact)."""
     recs, problems = load(path)
+    return _check(recs, problems, mode, anchor_path, anchor_key, mac_key)
+
+
+def _check(recs, problems, mode, anchor_path, anchor_key, mac_key):
+    """Verify records already loaded in memory (so recover() can verify and replay the same bytes)."""
     prev = GENESIS
+    key = mac_key
     for i, r in enumerate(recs, 1):
         try:
             if r["lsn"] != i:
@@ -142,6 +188,11 @@ def verify(path, mode, anchor_path=None, anchor_key=None):
                 if r["hash"] != chain_hash(prev, r):
                     problems.append(f"record {i}: bad hash")
                 prev = r["hash"]
+                if mode in ("mac", "fs"):
+                    if not hmac.compare_digest(r["mac"], record_mac(key, r)):
+                        problems.append(f"record {i}: bad MAC")
+                    if mode == "fs":
+                        key = evolve(key)
         except KeyError as e:
             problems.append(f"record {i}: missing field {e}")
     if anchor_path:
@@ -163,13 +214,13 @@ def verify(path, mode, anchor_path=None, anchor_key=None):
     return problems
 
 
-def recover(path, mode, anchor_path=None, anchor_key=None, verify_first=True):
+def recover(path, mode, anchor_path=None, anchor_key=None, verify_first=True, mac_key=None):
     """Redo: rebuild the key-value state from committed transactions only."""
-    if verify_first:
-        p = verify(path, mode, anchor_path, anchor_key)
+    recs, load_problems = load(path)          # read the file ONCE: verify and replay the same bytes
+    if verify_first:                          # (no time-of-check / time-of-use gap for the log file)
+        p = _check(recs, load_problems, mode, anchor_path, anchor_key, mac_key)
         if p:
             raise TamperError(p)
-    recs, _ = load(path)
     committed = {r["txid"] for r in recs if r["op"] == "commit"}
     state = {}
     for r in recs:
